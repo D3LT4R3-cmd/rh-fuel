@@ -133,11 +133,11 @@ const nowHM=()=>{const d=new Date();return pad(d.getHours())+":"+pad(d.getMinute
 // ---------- Calculs ----------
 // Portion d'un repas : un nombre, ou {p,c} = facteur viande/poisson et facteur pour le reste (féculents, légumes…)
 const MEAT=new Set(["poulet","boeuf","saucisse","thonfrais","colin","thon","jambon"]);
-const qf=(id,f)=>typeof f==="number"?f:MEAT.has(id)?f.p:f.c;
+const qf=(id,f)=>{const v=typeof f==="number"?f:(f&&typeof f==="object"?(MEAT.has(id)?f.p:f.c):1);return isFinite(v)?v:1};
 const fenc=f=>typeof f==="number"?String(f):f.p+"|"+f.c;
 const fdec=s=>{if(!String(s).includes("|"))return+s;const[p,c]=s.split("|").map(Number);return{p,c}};
-function macros(rid,f=1){const r=REC[rid];const o={k:0,p:0,f:0,c:0,cost:0};
-  for(const[id,q]of Object.entries(r.i)){const g=ING[id],x=qf(id,f),m=(g.u==="pc"?q:q/100)*x,qq=q*x;
+function macros(rid,f=1){const r=REC[rid];const o={k:0,p:0,f:0,c:0,cost:0};if(!r||!r.i)return o;
+  for(const[id,q]of Object.entries(r.i)){const g=ING[id];if(!g||!isFinite(q))continue;const x=qf(id,f),m=(g.u==="pc"?q:q/100)*x,qq=q*x;
     o.k+=g.k*m;o.p+=g.p*m;o.f+=g.f*m;o.c+=g.c*m;o.cost+=g.u==="pc"?g.pr*qq:g.pr*qq/1000;}
   return o;}
 function progWeek(d){return Math.floor(diffDays(S.settings.start,d)/7)+1}
@@ -147,13 +147,14 @@ function seanceOf(ws,i){return S.settings.training[i]||null}
 // Ajuste viande (p) et reste (c) des repas midi/soir pour viser les calories et le bas de la fourchette protéines + 10 g :
 // la viande coûte cher, les féculents et l'huile non.
 function fitDay(day){
+  if(!day||!SLOTS.every(([s])=>day[s]&&REC[day[s].r]))return;
   const st=S.settings,clamp=(v,a,b)=>Math.min(b,Math.max(a,v)),r20=v=>Math.round(v*20)/20;
   const B=[macros(day.matin.r),macros(day.collation.r)],Bk=B[0].k+B[1].k,Bp=B[0].p+B[1].p;
   const M=[day.midi.r,day.soir.r].map(r=>[macros(r,{p:1,c:0}),macros(r,{p:0,c:1})]);
   const Mk=M[0][0].k+M[1][0].k,Mp=M[0][0].p+M[1][0].p,Rk=M[0][1].k+M[1][1].k,Rp=M[0][1].p+M[1][1].p;
   const K=st.kcal-Bk,P=Math.min(st.protMax,st.protMin+10)-Bp,det=Mp*Rk-Mk*Rp;
   let fp=Mp>0&&Math.abs(det)>1?(P*Rk-K*Rp)/det:1;fp=r20(clamp(fp,.4,1.3));
-  const fc=r20(clamp((K-fp*Mk)/Rk,.6,2));
+  const fc=Rk>0?r20(clamp((K-fp*Mk)/Rk,.6,2)):1;
   day.matin.f=1;day.collation.f=1;day.midi.f={p:fp,c:fc};day.soir.f={p:fp,c:fc};}
 function genPlan(ws){
   const w=Math.abs(Math.floor(diffDays(S.settings.start,ws)/7));
@@ -176,16 +177,16 @@ function eatenTotals(d){const L=S.log[d];let k=0,p=0;if(!L)return{k,p};
 function batchSessions(plan){
   const groups=[{label:"Dimanche (pour lun → mer)",days:[0,1,2]},{label:"Mercredi soir (pour jeu → dim)",days:[3,4,5,6]}];
   return groups.map(g=>{const acc={};for(const i of g.days)for(const s of["midi","soir"]){const m=plan.days[i][s];if(!REC[m.r].batch)continue;
-      const f=typeof m.f==="number"?{p:m.f,c:m.f}:m.f,a=acc[m.r]||(acc[m.r]={p:0,c:0,n:0});a.p+=f.p;a.c+=f.c;a.n++}
+      if(!REC[m.r])continue;const f=typeof m.f==="number"?{p:m.f,c:m.f}:(m.f||{p:1,c:1}),a=acc[m.r]||(acc[m.r]={p:0,c:0,n:0});a.p+=f.p;a.c+=f.c;a.n++}
     return{label:g.label,items:Object.entries(acc)}}).filter(g=>g.items.length);}
 function shoppingList(plan){const acc={};
-  for(const day of plan.days)for(const[s]of SLOTS){const m=day[s];for(const[id,q]of Object.entries(REC[m.r].i))acc[id]=(acc[id]||0)+q*qf(id,m.f)}
+  for(const day of plan.days)for(const[s]of SLOTS){const m=day[s];if(!m||!REC[m.r])continue;for(const[id,q]of Object.entries(REC[m.r].i))if(ING[id])acc[id]=(acc[id]||0)+q*qf(id,m.f)}
   return acc;}
-function fmtQty(id,q,shop){const g=ING[id];
+function fmtQty(id,q,shop){const g=ING[id];if(!g)return String(Math.round(q||0));
   if(g.u==="pc")return(shop?Math.ceil(q):Math.round(q*2)/2).toLocaleString("fr-FR")+(id==="oeuf"?" œuf"+(q>1?"s":""):id==="banane"?" banane"+(q>1?"s":""):" pièce"+(q>1?"s":""));
   if(shop&&q>=1000)return(Math.ceil(q/100)/10).toLocaleString("fr-FR")+(g.u==="ml"?" L":" kg");
   const r=shop?Math.ceil(q/10)*10:Math.round(q/5)*5;return r+(g.u==="ml"?" ml":" g");}
-function coverage(rid){const ids=Object.keys(REC[rid].i);const have=ids.filter(i=>S.pantry[i]);return{pct:have.length/ids.length,missing:ids.filter(i=>!S.pantry[i])}}
+function coverage(rid){if(!REC[rid])return{pct:0,missing:[]};const ids=Object.keys(REC[rid].i).filter(i=>ING[i]);const have=ids.filter(i=>S.pantry[i]);return{pct:have.length/ids.length,missing:ids.filter(i=>!S.pantry[i])}}
 
 // ---------- Stockage (db du compte, sinon navigateur) ----------
 let REF=null,saveT=null,writing=false,again=false;
@@ -195,6 +196,16 @@ function save(){lsSet();if(!REF)return;clearTimeout(saveT);saveT=setTimeout(flus
 async function flush(){if(writing){again=true;return}writing=true;
   try{await REF.set(JSON.parse(JSON.stringify(S)))}catch(e){if(e&&e.code==="quota_exceeded")toast("Stockage plein : supprime d'anciennes pesées.")}
   writing=false;if(again){again=false;flush()}}
+function validImport(d){
+  if(!d||typeof d!=="object"||Array.isArray(d)||!d.settings||typeof d.settings!=="object")return false;
+  for(const k of["plans","pantry","shop","log","sessions"])if(d[k]!=null&&(typeof d[k]!=="object"||Array.isArray(d[k])))return false;
+  if(d.weigh!=null&&!Array.isArray(d.weigh))return false;
+  for(const plan of Object.values(d.plans||{})){
+    if(!plan||!Array.isArray(plan.days))return false;
+    for(const day of plan.days)for(const[slot]of SLOTS){const m=day&&day[slot];if(!m||!REC[m.r])return false;}}
+  for(const id of Object.keys(d.pantry||{}))if(!ING[id])return false;
+  for(const r of Object.values(d.sessions||{}))if(!r||!PROG[r.s])return false;
+  return true;}
 function merge(d){const s=DEFAULT(),st=d.settings||{};return{...s,...d,settings:{...s.settings,...st,times:{...s.settings.times,...(st.times||{})}}}}
 async function connect(){
   if(!window.claude||!window.claude.use)return;
@@ -211,8 +222,16 @@ const $=s=>document.querySelector(s);
 const CHECK='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 function toast(t){const e=$("#toast");e.textContent=t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,2200)}
 function bar(v,max,cls=""){return`<div class="bar ${cls}"><i style="width:${Math.min(100,v/max*100).toFixed(1)}%"></i></div>`}
-function openSheet(html){const s=$("#sheet");s.innerHTML=`<div class="sheet" role="dialog" aria-modal="true">${html}</div>`;s.hidden=false}
-function closeSheet(){$("#sheet").hidden=true;$("#sheet").innerHTML=""}
+let sheetReturn=null;
+function openSheet(html,label="Fenêtre"){const s=$("#sheet");sheetReturn=document.activeElement;
+  s.innerHTML=`<div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(label)}">${html}</div>`;s.hidden=false;
+  const f=s.querySelector("button,input,select,textarea,[tabindex]");if(f)f.focus();}
+function closeSheet(){const s=$("#sheet");if(s.hidden)return;s.hidden=true;s.innerHTML="";
+  if(sheetReturn&&document.contains(sheetReturn))sheetReturn.focus();sheetReturn=null;}
+document.addEventListener("keydown",e=>{
+  if(e.key==="Escape"&&!$("#sheet").hidden){closeSheet();return}
+  const el=e.target.closest&&e.target.closest('.item[role="button"],.meal .info[role="button"]');
+  if(el&&(e.key==="Enter"||e.key===" ")){e.preventDefault();el.click()}});
 function weekStart(){return addDays(monday(today()),7*ui.week)}
 function weekSeg(){return`<div class="seg"><button data-act="week" data-v="0" class="${ui.week===0?"on":""}">Cette semaine</button><button data-act="week" data-v="1" class="${ui.week===1?"on":""}">Semaine prochaine</button></div>`}
 
@@ -234,7 +253,7 @@ function vToday(){
     :next?`<div class="note">Prochain repas : ${next[1].toLowerCase()} à ${T[next[0]]}.</div>`
     :`<div class="note ok">Tous les repas du jour sont cochés.</div>`;
   const meals=SLOTS.map(([s,l])=>{const m=day[s],mm=macros(m.r,m.f),done=L.eaten&&L.eaten[s],isLate=!done&&T[s]<=now;
-    return`<div class="meal ${done?"done":""}"><div class="info" data-act="recipe" data-r="${m.r}" data-f="${fenc(m.f)}" data-ws="${ws}" data-i="${i}">
+    return`<div class="meal ${done?"done":""}"><div class="info" role="button" tabindex="0" aria-label="Voir la recette" data-act="recipe" data-r="${m.r}" data-f="${fenc(m.f)}" data-ws="${ws}" data-i="${i}">
       <div class="slot">${l} · ${T[s]}${s==="collation"&&se?" · autour de la séance":""}${isLate?' <span class="badge">à prendre</span>':""}</div><div class="name">${REC[m.r].n}</div>
       <div class="muted num" style="font-size:15px">${nf(mm.k)} kcal · ${nf(mm.p)} g prot.${m.f!==1?" · quantités ajustées":""}</div></div>
       <button class="check" data-act="eat" data-s="${s}" aria-label="Marquer ${l} comme mangé">${CHECK}</button></div>`}).join("");
@@ -247,6 +266,9 @@ function vToday(){
     <div style="text-align:right"><div class="eyebrow">Protéines</div><div class="num big" style="color:var(--prot)">${nf(et.p)}<span class="muted" style="font-size:20px"> / ${st.protMin}–${st.protMax} g</span></div></div></div>
     ${bar(et.k,st.kcal)}${bar(et.p,st.protMin,"p")}
     <div class="muted" style="font-size:14px">Reste ${nf(Math.max(0,st.kcal-et.k))} kcal et ${nf(Math.max(0,st.protMin-et.p))} g de protéines. Eau : 2,5 à 3 L.</div></section>
+  <section class="card"><div class="row"><div class="grow"><div class="eyebrow">Eau</div><div class="num big">${((L.water||0)/1000).toLocaleString("fr-FR",{maximumFractionDigits:2})}<span class="muted" style="font-size:20px"> / 2,5 L</span></div></div>
+    <div class="row"><button data-act="water" data-v="-250" aria-label="Retirer 250 ml">−250</button><button class="primary" data-act="water" data-v="250">+250 ml</button></div></div>
+    ${bar(L.water||0,2500,"p")}<div class="muted" style="font-size:14px">Objectif 2,5 à 3 L dans la journée.</div></section>
   <section class="card"><h2>Repas du jour</h2><div>${meals}</div></section>
   <section class="card"><h2>Hors plan</h2>${extras||'<div class="muted" style="font-size:15px">Un écart, un snack en plus ? Ajoute-le ici.</div>'}
     <form id="fx" class="row wrap"><input id="xn" placeholder="Ex. 2 carrés de chocolat" style="flex:2 1 180px" required>
@@ -262,6 +284,44 @@ function progressTip(w){if(w<=2)return"Charges légères, garde 3 répétitions 
   if(w===7)return"Semaine allégée : 2 séries au lieu de 3-4, charges réduites de 20 %.";if(w<=12)return"Même principe, avec des variantes plus dures (tractions lestées, pompes archer lestées).";return"Programme terminé : refais un bilan et un nouveau cycle."}
 function lastNote(key,j,before){const ds=Object.keys(S.sessions).filter(x=>x<before&&S.sessions[x].s===key).sort().reverse();
   for(const x of ds){const n=(S.sessions[x].ex[j]||{}).n;if(n)return{d:x,n}}return null}
+// ---------- Surcharge progressive ----------
+// Lit une note libre (« 12 kg × 10 », « 12,5kg x 8 », « 10 reps », « +5 kg × 6 »…).
+function parseNote(n){if(!n)return null;const t=String(n).toLowerCase().replace(",",".");
+  const kg=t.match(/(\d+(?:\.\d+)?)\s*kg/),rp=t.match(/(?:x|×)\s*(\d+)/)||t.match(/(\d+)\s*(?:reps?|rép)/);
+  if(!kg&&!rp)return null;return{kg:kg?parseFloat(kg[1]):null,reps:rp?parseInt(rp[1],10):null}}
+function repRange(ex){const m=String(ex[2]).match(/(\d+)\s*-\s*(\d+)/);
+  if(m)return{lo:+m[1],hi:+m[2],sec:/s\b|s$| s/.test(String(ex[2]))};
+  const one=String(ex[2]).match(/^(\d+)/);return one?{lo:+one[1],hi:+one[1],sec:/s/.test(String(ex[2]))}:null}
+// Cible de la semaine d'après la dernière séance du même type : toutes séries
+// cochées et haut de fourchette atteint => charge +2,5 kg (ou +5 % arrondi au
+// 0,5 kg si plus grand) et retour au bas ; sinon +1 rep (ou +2 s).
+function overloadTarget(key,j,ex,before){
+  const range=repRange(ex);if(!range)return null;
+  const ds=Object.keys(S.sessions).filter(x=>x<before&&S.sessions[x].s===key).sort().reverse();
+  for(const x of ds){const e=S.sessions[x].ex&&S.sessions[x].ex[j];if(!e)continue;
+    const note=parseNote(e.n),done=(e.d||[]).filter(Boolean).length,tot=setsFor(ex,progWeek(x));
+    if(!note&&!done)continue;
+    const unit=range.sec?"s":"reps",fmtKg=v=>String(Math.round(v*2)/2).replace(".",",");
+    if(note&&note.reps!=null&&note.reps>=range.hi&&done>=tot){
+      if(note.kg){const up=Math.max(2.5,Math.round(note.kg*.05*2)/2);
+        return{txt:`Cible : ${fmtKg(note.kg+up)} kg × ${range.lo} ${unit}`,why:`+${fmtKg(up)} kg, retour au bas de la fourchette (max atteint la dernière fois)`}}
+      return{txt:`Cible : ${range.hi+(range.sec?5:2)} ${unit}`,why:"Max atteint au poids du corps : ajoute du lest ou une variante plus dure"}}
+    const base=note&&note.reps!=null?note.reps:range.lo;
+    const next=Math.min(range.hi,base+(range.sec?2:1));
+    return{txt:`Cible : ${note&&note.kg?fmtKg(note.kg)+" kg × ":""}${next} ${unit}`,
+      why:next>base?`+${range.sec?2:1} ${range.sec?"s":"rep"} par rapport à la dernière fois`:"Consolide au haut de la fourchette, toutes séries cochées"}}
+  return{txt:`Cible : ${range.lo}–${range.hi} ${range.sec?"s":"reps"}`,why:"Première fois : note ta charge et tes reps, la cible s'ajustera chaque semaine"}}
+
+// ---------- Minuteur de repos ----------
+let restEnd=0,restInt=null;
+function restLeft(){return Math.max(0,Math.ceil((restEnd-Date.now())/1000))}
+function paintRest(){const el=$("#restTime");if(!el)return;const r=restLeft();
+  el.textContent=r?Math.floor(r/60)+":"+pad(r%60):"Prêt";}
+function startRest(sec){restEnd=Date.now()+sec*1000;clearInterval(restInt);paintRest();
+  restInt=setInterval(()=>{paintRest();if(restLeft()<=0){clearInterval(restInt);restInt=null;
+    if(navigator.vibrate)navigator.vibrate([200,100,200]);toast("Repos terminé, série suivante !")}},250);}
+function restCard(){return`<div class="note row"><span class="grow"><b>Repos</b> · <span id="restTime" class="num" role="timer" aria-live="polite">${restLeft()?Math.floor(restLeft()/60)+":"+pad(restLeft()%60):"Prêt"}</span></span>
+  ${[60,90,120].map(v=>`<button data-act="rest" data-v="${v}">${v} s</button>`).join("")}</div>`}
 function vSeance(){
   const d=today(),ws=monday(d),i=(parse(d).getDay()+6)%7,planned=seanceOf(ws,i),rec=S.sessions[d];
   const key=ui.seanceKey||(rec&&rec.s)||planned,w=progWeek(d);
@@ -278,11 +338,13 @@ function vSeance(){
       const ssLbl=ex[4]?(ex[4]!==lastSS?`Superset ${ex[4]} · enchaîne avec le suivant`:`Superset ${ex[4]}`):"";lastSS=ex[4]||0;
       return`<div style="padding:12px 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px">
         <div class="row"><div class="grow"><div class="slot">${ex[3]?"Technique":ssLbl||"Exercice"}</div><div style="font-weight:600;${all?"color:var(--muted);text-decoration:line-through":""}">${ex[0]}</div></div><span class="num" style="font-size:20px">${n} × ${ex[2]}</span></div>
-        <div class="row wrap" style="gap:8px">${[...Array(n)].map((_,k)=>`<button class="check ${dn[k]?"on":""}" data-act="set" data-j="${j}" data-k="${k}" aria-label="Série ${k+1}" style="width:40px;height:40px">${dn[k]?CHECK:`<span class="num" style="font-size:16px">${k+1}</span>`}</button>`).join("")}</div>
+        <div class="row wrap" style="gap:8px">${[...Array(n)].map((_,k)=>`<button class="check ${dn[k]?"on":""}" data-act="set" data-j="${j}" data-k="${k}" aria-label="Série ${k+1}" style="width:44px;height:44px">${dn[k]?CHECK:`<span class="num" style="font-size:16px">${k+1}</span>`}</button>`).join("")}</div>
+        ${(()=>{const t=overloadTarget(key,j,ex,d);return t?`<div class="note" style="font-size:14px"><b>${t.txt}</b> <span class="muted">· ${t.why}. Ajuste librement selon la forme du jour.</span></div>`:""})()}
         <input class="exnote" id="note-${key}-${j}" data-j="${j}" value="${esc(e.n||"")}" placeholder="${ln?"Dernière fois : "+esc(ln.n):"Charge et reps, ex. 12 kg × 10"}">
         ${ln?`<div class="muted" style="font-size:13px">Dernière fois (${fmtShort(ln.d)}) : ${esc(ln.n)}</div>`:""}</div>`}).join("");
     body=`<section class="card"><div class="row"><div class="grow"><div class="eyebrow">${planned&&planned===key?"Prévue aujourd'hui":"Séance choisie"}</div><h2>Séance ${key} · ${SEANCES[key]}</h2></div><div class="num big" style="font-size:30px">${p.done}/${p.tot}</div></div>
       ${bar(p.done,p.tot)}${pick}
+      ${restCard()}
       <div class="note">${progressTip(w)} Arrête chaque série à 1-2 répétitions de l'échec. Superset : enchaîne les deux exercices sans repos, puis 90 s de pause.</div>
       <div>${list}</div>
       <button class="primary" data-act="seancedone">${r.done?"Séance terminée ✓":"Marquer la séance terminée"}</button></section>`}
@@ -298,10 +360,10 @@ function vWeek(){
   const ws=weekStart(),plan=planFor(ws),bs=batchSessions(plan);
   const days=plan.days.map((day,i)=>{const d=addDays(ws,i),se=seanceOf(ws,i),t=dayTotals(day);
     return`<section class="card day"><div class="row"><h3 class="grow">${JOURS[i]} ${fmtShort(d)}</h3>${se?`<span class="badge">Séance ${se}</span>`:`<span class="badge rest">Repos</span>`}</div>
-      <div>${SLOTS.map(([s,l])=>{const m=day[s];return`<div class="item" data-act="swap" data-i="${i}" data-s="${s}"><span class="slot" style="width:78px;flex:none">${l}</span><span class="grow">${REC[m.r].n}</span><span class="muted" aria-hidden="true">›</span></div>`}).join("")}</div>
+      <div>${SLOTS.map(([s,l])=>{const m=day[s];return`<div role="button" tabindex="0" class="item" data-act="swap" data-i="${i}" data-s="${s}"><span class="slot" style="width:78px;flex:none">${l}</span><span class="grow">${REC[m.r].n}</span><span class="muted" aria-hidden="true">›</span></div>`}).join("")}</div>
       <div class="muted num" style="font-size:14px">${nf(t.k)} kcal · ${nf(t.p)} g protéines · ≈ ${t.cost.toFixed(2).replace(".",",")} €</div></section>`}).join("");
   return`<header><div class="eyebrow">Semaine du ${fmtShort(ws)}</div><h1>Plan des repas</h1></header>${weekSeg()}
-  <section class="card"><h2>Batch cooking</h2>${bs.map(b=>`<div><div class="eyebrow">${b.label}</div>${b.items.map(([r,a])=>`<div class="item" data-act="recipe" data-r="${r}" data-f="${fenc({p:a.p,c:a.c})}" data-total="${a.n}"><span class="grow">${REC[r].n}</span><span class="num">${a.n} portions</span></div>`).join("")}</div>`).join("")}
+  <section class="card"><h2>Batch cooking</h2>${bs.map(b=>`<div><div class="eyebrow">${b.label}</div>${b.items.map(([r,a])=>`<div role="button" tabindex="0" class="item" data-act="recipe" data-r="${r}" data-f="${fenc({p:a.p,c:a.c})}" data-total="${a.n}"><span class="grow">${REC[r].n}</span><span class="num">${a.n} portions</span></div>`).join("")}</div>`).join("")}
   <div class="muted" style="font-size:14px">Le matin et la collation se font en 2 à 10 minutes. Touche un repas pour le changer.</div>
   <div class="row"><button data-act="regen">Régénérer la semaine</button><button data-act="tab" data-v="shop" class="primary">Liste de courses</button></div></section>${days}`;}
 
@@ -309,7 +371,7 @@ function vShop(){
   const ws=weekStart(),plan=planFor(ws),list=shoppingList(plan),got=S.shop[ws]||{};
   let total=0;const groups=RAYONS.map(r=>{const items=Object.entries(list).filter(([id])=>ING[id].r===r).sort((a,b)=>ING[a[0]].n.localeCompare(ING[b[0]].n));
     if(!items.length)return"";return`<section class="card"><h2>${r}</h2><div>${items.map(([id,q])=>{const g=ING[id],c=g.u==="pc"?g.pr*Math.ceil(q):g.pr*q/1000;total+=c;
-      return`<div class="item ${got[id]?"got":""}" data-act="got" data-id="${id}"><span class="box">${CHECK}</span><span class="grow iname">${g.n}${S.pantry[id]&&!got[id]?' <span class="badge rest">au frigo ?</span>':""}</span><span class="num" style="text-align:right;line-height:1.2">${fmtQty(id,q,true)}<br><span class="muted" style="font-size:13px">≈ ${c.toFixed(2).replace(".",",")} €</span></span></div>`}).join("")}</div></section>`}).join("");
+      return`<div role="button" tabindex="0" class="item ${got[id]?"got":""}" data-act="got" data-id="${id}"><span class="box">${CHECK}</span><span class="grow iname">${g.n}${S.pantry[id]&&!got[id]?' <span class="badge rest">au frigo ?</span>':""}</span><span class="num" style="text-align:right;line-height:1.2">${fmtQty(id,q,true)}<br><span class="muted" style="font-size:13px">≈ ${c.toFixed(2).replace(".",",")} €</span></span></div>`}).join("")}</div></section>`}).join("");
   const n=Object.keys(list).length,g=Object.keys(got).filter(k=>list[k]).length;
   return`<header><div class="eyebrow">Semaine du ${fmtShort(ws)}</div><h1>Liste de courses</h1></header>${weekSeg()}
   <section class="card"><div class="row"><div class="grow"><div class="eyebrow">Estimation</div><div class="num big">${total.toFixed(0)} €</div></div><div style="text-align:right"><div class="eyebrow">Dans le panier</div><div class="num big">${g}/${n}</div></div></div>
@@ -324,7 +386,7 @@ function vFrigo(){
   <section class="card"><h2>Dans mon frigo</h2>${RAYONS.map(r=>`<div><div class="eyebrow" style="margin-bottom:6px">${r}</div><div class="chips">${Object.entries(ING).filter(([,g])=>g.r===r).map(([id,g])=>`<button class="chip ${S.pantry[id]?"on":""}" data-act="pantry" data-id="${id}" aria-pressed="${!!S.pantry[id]}">${g.n}</button>`).join("")}</div></div>`).join("")}
   <div class="row"><button class="ghost" data-act="clearpantry">Tout décocher</button></div></section>
   <section class="card"><h2>Tu peux cuisiner</h2><div class="seg">${cats.map(([c,l])=>`<button data-act="fcat" data-v="${c}" class="${ui.frigoCat===c?"on":""}">${l}</button>`).join("")}</div>
-  <div>${recs.map(x=>{const m=macros(x.r);return`<div class="item" data-act="recipe" data-r="${x.r}" data-f="1"><span class="grow"><span style="font-weight:600">${REC[x.r].n}</span><br><span class="muted" style="font-size:14px">${x.missing.length?"Manque : "+x.missing.map(i=>ING[i].n.toLowerCase()).join(", "):"Tout est là"} · ${nf(m.k)} kcal · ${nf(m.p)} g</span></span><span class="cov" style="color:${x.pct===1?"var(--ok)":"var(--muted)"}">${Math.round(x.pct*100)} %</span></div>`}).join("")}</div></section>`;}
+  <div>${recs.map(x=>{const m=macros(x.r);return`<div role="button" tabindex="0" class="item" data-act="recipe" data-r="${x.r}" data-f="1"><span class="grow"><span style="font-weight:600">${REC[x.r].n}</span><br><span class="muted" style="font-size:14px">${x.missing.length?"Manque : "+x.missing.map(i=>ING[i].n.toLowerCase()).join(", "):"Tout est là"} · ${nf(m.k)} kcal · ${nf(m.p)} g</span></span><span class="cov" style="color:${x.pct===1?"var(--ok)":"var(--muted)"}">${Math.round(x.pct*100)} %</span></div>`}).join("")}</div></section>`;}
 
 function advice(){
   const w=S.weigh.slice().sort((a,b)=>a.d<b.d?-1:1);
@@ -353,6 +415,11 @@ function chart(){
     <polyline fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round" points="${w.map(x=>X(x.d)+","+Y(x.kg)).join(" ")}"/>
     ${w.map((x,j)=>`<circle cx="${X(x.d)}" cy="${Y(x.kg)}" r="${j===w.length-1?4.5:3}" fill="var(--accent)"/>`).join("")}
     <text x="${P.l}" y="${H-6}" font-size="11" fill="var(--muted)">${fmtShort(w[0].d)}</text><text x="${W-P.r}" y="${H-6}" text-anchor="end" font-size="11" fill="var(--muted)">${fmtShort(w[w.length-1].d)}</text></svg>`;}
+function streaks(){
+  const mealOk=d=>{const L=S.log[d];return!!(L&&L.eaten&&SLOTS.every(([s])=>L.eaten[s]))};
+  const sessOk=d=>{const r=S.sessions[d];return!!(r&&(r.done||sessionProgress(r).pct>=.8))};
+  const count=ok=>{let n=0,d=today();if(!ok(d))d=addDays(d,-1);while(ok(d)){n++;d=addDays(d,-1)}return n};
+  return{meals:count(mealOk),sessions:count(sessOk)}}
 function vTrack(){
   const st=S.settings,a=advice(),w=S.weigh.slice().sort((a,b)=>a.d<b.d?1:-1),last=w[0];
   const hist=[...Array(7)].map((_,j)=>addDays(today(),j-6)).map(d=>({d,...eatenTotals(d)}));
@@ -362,6 +429,10 @@ function vTrack(){
     <button class="primary" type="submit" style="grid-column:1/-1">Enregistrer</button></form>
     ${chart()}<div class="note ${a.cls}">${a.t}</div>${a.d?`<button data-act="adjust" data-v="${a.d}">${a.d>0?"Ajouter":"Retirer"} ${Math.abs(a.d)} kcal à mon objectif</button>`:""}
     ${w.length?`<div>${w.slice(0,8).map(x=>`<div class="row" style="padding:6px 0;border-top:1px solid var(--line)"><span class="grow">${fmtShort(x.d)}</span><span class="num">${String(x.kg).replace(".",",")} kg${x.waist?` · ${String(x.waist).replace(".",",")} cm`:""}</span><button class="ghost" data-act="delw" data-d="${x.d}" aria-label="Supprimer" style="padding:4px 8px">✕</button></div>`).join("")}</div>`:""}</section>
+  ${(()=>{const sk=streaks();return`<section class="card"><h2>Séries en cours</h2><div class="row">
+    <div class="grow"><div class="eyebrow">Repas complets</div><div class="num big">${sk.meals}<span class="muted" style="font-size:20px"> jour${sk.meals>1?"s":""}</span></div></div>
+    <div style="text-align:right"><div class="eyebrow">Séances</div><div class="num big">${sk.sessions}<span class="muted" style="font-size:20px"> jour${sk.sessions>1?"s":""}</span></div></div></div>
+    <div class="muted" style="font-size:13px">Jours consécutifs jusqu'à aujourd'hui (ou hier si la journée n'est pas encore cochée). Repas : les 4 repas cochés. Séance : terminée ou faite à 80 %.</div></section>`})()}
   <section class="card"><h2>7 derniers jours</h2>${hist.map(h=>`<div class="row" style="font-size:14px"><span style="width:44px;flex:none" class="muted">${JOURS[(parse(h.d).getDay()+6)%7]}</span><div class="grow" style="display:flex;flex-direction:column;gap:4px">${bar(h.k,st.kcal)}${bar(h.p,st.protMin,"p")}</div><span class="num" style="width:96px;text-align:right">${nf(h.k)} · ${nf(h.p)} g</span></div>`).join("")}
     <div class="muted" style="font-size:13px">Rouge : calories. Vert : protéines. Seuls les repas cochés comptent.</div></section>
   <section class="card"><h2>Réglages</h2><form id="fs" class="grid2">
@@ -416,7 +487,7 @@ function swapSheet(i,s){const ws=weekStart(),plan=planFor(ws),cur=plan.days[i][s
   const opts=Object.keys(REC).filter(r=>REC[r].cat===cat);
   openSheet(`<div class="row"><div class="grow"><div class="eyebrow">${JOURS[i]} · ${SLOTS.find(x=>x[0]===s)[1]}</div><h2>Changer le repas</h2></div><button class="ghost" data-act="close" aria-label="Fermer">✕</button></div>
   <label class="row" style="font-size:15px"><input type="checkbox" id="swall" checked style="width:auto"> Remplacer aussi les autres jours où « ${REC[cur].n} » est prévu à ce repas</label>
-  <div>${opts.map(r=>{const m=macros(r),c=coverage(r);return`<div class="item" data-act="pick" data-i="${i}" data-s="${s}" data-r="${r}"><span class="box" style="border-radius:50%;${r===cur?"background:var(--accent);border-color:var(--accent)":""}">${r===cur?CHECK.replace('<svg','<svg style="opacity:1"'):""}</span><span class="grow"><span style="font-weight:600">${REC[r].n}</span><br><span class="muted" style="font-size:14px">${nf(m.k)} kcal · ${nf(m.p)} g · ${REC[r].t} min${REC[r].tag?" · street food":""}${c.pct===1?" · tout au frigo":""}</span></span></div>`}).join("")}</div>
+  <div>${opts.map(r=>{const m=macros(r),c=coverage(r);return`<div role="button" tabindex="0" class="item" data-act="pick" data-i="${i}" data-s="${s}" data-r="${r}"><span class="box" style="border-radius:50%;${r===cur?"background:var(--accent);border-color:var(--accent)":""}">${r===cur?CHECK.replace('<svg','<svg style="opacity:1"'):""}</span><span class="grow"><span style="font-weight:600">${REC[r].n}</span><br><span class="muted" style="font-size:14px">${nf(m.k)} kcal · ${nf(m.p)} g · ${REC[r].t} min${REC[r].tag?" · street food":""}${c.pct===1?" · tout au frigo":""}</span></span></div>`}).join("")}</div>
   <button data-act="recipe" data-r="${cur}" data-f="${fenc(plan.days[i][s].f)}" data-ws="${ws}" data-i="${i}">Voir la recette actuelle</button>`)}
 
 // ---------- Événements ----------
@@ -430,6 +501,9 @@ document.addEventListener("click",async e=>{
   else if(a==="eat"){const s=el.dataset.s,ws=monday(d),day=planFor(ws).days[(parse(d).getDay()+6)%7],L=S.log[d]||(S.log[d]={eaten:{},extras:[]});L.eaten=L.eaten||{};
     if(L.eaten[s])delete L.eaten[s];else{const m=day[s],mm=macros(m.r,m.f);L.eaten[s]={r:m.r,f:m.f,k:Math.round(mm.k),p:Math.round(mm.p)}}
     pruneLog();save();render()}
+  else if(a==="water"){const L=S.log[d]||(S.log[d]={eaten:{},extras:[]});
+    L.water=Math.max(0,Math.min(6000,(L.water||0)+(+el.dataset.v||0)));pruneLog();save();render()}
+  else if(a==="rest"){startRest(+el.dataset.v||90)}
   else if(a==="delx"){S.log[d].extras.splice(+el.dataset.j,1);save();render()}
   else if(a==="swap")swapSheet(+el.dataset.i,el.dataset.s);
   else if(a==="pick"){const i=+el.dataset.i,s=el.dataset.s,r=el.dataset.r,plan=planFor(weekStart()),old=plan.days[i][s].r,all=$("#swall")&&$("#swall").checked;
@@ -447,7 +521,7 @@ document.addEventListener("click",async e=>{
   else if(a==="delw"){S.weigh=S.weigh.filter(x=>x.d!==el.dataset.d);save();render()}
   else if(a==="pickseance"){ui.seanceKey=el.dataset.v;render()}
   else if(a==="set"){const d=today(),i=(parse(d).getDay()+6)%7,key=ui.seanceKey||(S.sessions[d]&&S.sessions[d].s)||seanceOf(monday(d),i);
-    const r=sessionRec(key),j=el.dataset.j,k=+el.dataset.k,e=r.ex[j]||(r.ex[j]={d:[],n:""});e.d[k]=!e.d[k];save();render()}
+    const r=sessionRec(key),j=el.dataset.j,k=+el.dataset.k,e=r.ex[j]||(r.ex[j]={d:[],n:""});e.d[k]=!e.d[k];save();render();if(e.d[k])startRest(90)}
   else if(a==="seancedone"){const d=today(),i=(parse(d).getDay()+6)%7,key=ui.seanceKey||(S.sessions[d]&&S.sessions[d].s)||seanceOf(monday(d),i);
     const r=sessionRec(key);r.done=!r.done;save();render();if(r.done)toast("Séance enregistrée")}
 });
@@ -455,7 +529,7 @@ document.addEventListener("click",e=>{if(!e.target.closest('[data-act="export"]'
   const blob=new Blob([JSON.stringify(S)],{type:"application/json"}),a=document.createElement("a");
   a.href=URL.createObjectURL(blob);a.download=`rh-fuel-sauvegarde-${today()}.json`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)});
 document.addEventListener("change",e=>{if(e.target.id!=="imp"||!e.target.files[0])return;const fr=new FileReader();
-  fr.onload=()=>{try{const d=JSON.parse(fr.result);if(!d||!d.settings)throw 0;S=merge(d);save();render();toast("Sauvegarde importée")}catch(err){toast("Fichier invalide : choisis un export RH Fuel.")}};fr.readAsText(e.target.files[0])});
+  fr.onload=()=>{try{const d=JSON.parse(fr.result);if(!validImport(d))throw 0;S=merge(d);save();render();toast("Sauvegarde importée")}catch(err){toast("Fichier invalide : choisis un export RH Fuel.")}};fr.readAsText(e.target.files[0])});
 document.addEventListener("change",e=>{const t=e.target;if(!t.classList.contains("exnote"))return;
   const d=today(),i=(parse(d).getDay()+6)%7,key=ui.seanceKey||(S.sessions[d]&&S.sessions[d].s)||seanceOf(monday(d),i);
   const r=sessionRec(key),j=t.dataset.j,ex=r.ex[j]||(r.ex[j]={d:[],n:""});ex.n=t.value.trim().slice(0,60);save()});
