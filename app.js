@@ -387,7 +387,7 @@ function vSeance(){
       const ssLbl=ex[4]?(ex[4]!==lastSS?`Superset ${ex[4]} · enchaîne avec le suivant`:`Superset ${ex[4]}`):"";lastSS=ex[4]||0;
       return`<div style="padding:12px 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px">
         <div class="row"><div class="grow"><div class="slot">${ex[3]?"Technique":ssLbl||"Exercice"}</div><div style="font-weight:600;${all?"color:var(--muted);text-decoration:line-through":""}">${esc(exName(key,j,ex))}</div>${exName(key,j,ex)!==ex[0]?`<div class="muted" style="font-size:13px">Variante de : ${esc(ex[0])}</div>`:""}</div><span class="num" style="font-size:20px">${n} × ${ex[2]}</span></div>
-        <div class="row"><button data-act="variants" data-k="${key}" data-j="${j}" style="padding:6px 12px">Variantes</button><span class="muted" style="font-size:13px">Un exercice te plaît moins ? Remplace-le par un équivalent.</span></div>
+        <button type="button" class="variants-btn" data-act="variants" data-k="${key}" data-j="${j}" aria-label="Variantes pour remplacer ${esc(exName(key,j,ex))}">⇄ Variantes — remplacer cet exercice</button>
         <div class="row wrap" style="gap:8px">${[...Array(n)].map((_,k)=>`<button class="check ${dn[k]?"on":""}" data-act="set" data-j="${j}" data-k="${k}" aria-label="Série ${k+1}" style="width:44px;height:44px">${dn[k]?CHECK:`<span class="num" style="font-size:16px">${k+1}</span>`}</button>`).join("")}</div>
         ${(()=>{const t=overloadTarget(key,j,ex,d);return t?`<div class="note" style="font-size:14px"><b>${t.txt}</b> <span class="muted">· ${t.why}. Ajuste librement selon la forme du jour.</span></div>`:""})()}
         <input class="exnote" id="note-${key}-${j}" data-j="${j}" value="${esc(e.n||"")}" placeholder="${ln?"Dernière fois : "+esc(ln.n):"Charge et reps, ex. 12 kg × 10"}">
@@ -399,6 +399,7 @@ function vSeance(){
       <div>${list}</div>
       <button class="primary" data-act="seancedone">${r.done?"Séance terminée ✓":"Marquer la séance terminée"}</button></section>`}
   return`<header><div class="eyebrow">Semaine ${Math.max(w,0)}/12 · ${phase(w)}</div><h1>Séance du jour</h1></header>
+  ${key?`<div class="note variants-note"><b>⇄ Un exercice te plaît moins ?</b><br>Touche le grand bouton rouge <b>« Variantes — remplacer cet exercice »</b>, juste sous le nom de l’exercice concerné.</div>`:""}
   <section class="card"><div class="row"><div class="grow"><div class="eyebrow">Cette semaine</div><div class="num big">${weekDone}/${nTrain} <span class="muted" style="font-size:20px">séances</span></div></div></div>${bar(weekDone,nTrain||3)}</section>
   ${body}${hist?`<section class="card"><h2>Historique</h2><div>${hist}</div></section>`:""}`}
 function sessionRec(key){const d=today();let r=S.sessions[d];if(!r||r.s!==key){r=S.sessions[d]={s:key,date:d,ex:{},done:false}}
@@ -558,7 +559,7 @@ function vTrack(){
     <div class="muted" style="font-size:15px">Tes données restent sur ce téléphone. Exporte une sauvegarde de temps en temps (fichier à garder dans Fichiers ou iCloud), et réimporte-la si tu changes de téléphone.</div>
     ${(()=>{const le=st.lastExport;const old=!le||diffDays(le,today())>=14;return old?`<div class="note warn"><b>${le?"Dernier export il y a "+diffDays(le,today())+" jours.":"Aucun export pour l'instant."}</b> Exporte une sauvegarde maintenant, un tap suffit.</div>`:`<div class="note ok">Dernier export : ${fmtShort(le)}. Pense à réexporter dans 2 semaines.</div>`})()}
     <div class="row wrap"><button class="primary" data-act="export">Exporter mes données maintenant</button><button data-act="iconpng">Télécharger l'icône PNG</button><label class="btn" for="imp" style="cursor:pointer">Importer une sauvegarde</label><input id="imp" type="file" accept="application/json,.json" hidden></div>
-    <div class="muted" style="font-size:13px">Version ${typeof APP_VERSION!=="undefined"?APP_VERSION:"?"} · Icône : le logo SVG est l'icône principale ; iOS ignore les SVG pour l'écran d'accueil et garde l'ancien PNG. Le bouton ci-dessus génère le nouveau logo en PNG 512 à déposer sur GitHub (icons/icon-512.png) pour corriger l'icône iOS.</div></section>`;}
+    <div class="muted" style="font-size:13px">Version ${typeof APP_VERSION!=="undefined"?APP_VERSION:"?"} · Icône iOS : le nouveau logo PNG 180×180 est intégré à la page. Si l’ancien logo reste sur l’écran d’accueil, supprime le raccourci, puis rouvre la même URL dans Safari et choisis Partager → Sur l’écran d’accueil. Tes données restent liées à cette URL.</div></section>`;}
 
 function render(){renderTabs();const v={today:vToday,seance:vSeance,week:vWeek,shop:vShop,frigo:vFrigo,track:vTrack}[ui.tab];$("#app").innerHTML=v()}
 
