@@ -539,7 +539,11 @@ function vTrack(){
     <div style="border-top:1px solid var(--line);padding-top:12px;display:flex;flex-direction:column;gap:8px">
     <div class="eyebrow">Programme semaine ${Math.max(progWeek(today()),0)}/12 · début le ${fmtShort(st.start)}</div>
     <button data-act="restart">Recommencer le programme (semaine 0)</button>
-    <div class="muted" style="font-size:13px">Repart à la semaine 1 dès ce lundi, avec un nouveau plan de repas et des séances vierges.</div></div></section>
+    <div class="muted" style="font-size:13px">Repart à la semaine 1 dès ce lundi, avec un nouveau plan de repas et des séances vierges.</div></div>
+    <div style="border-top:1px solid var(--line);padding-top:12px;display:flex;flex-direction:column;gap:8px">
+    <div class="row"><span class="grow" style="font-weight:700">Version de l'app : ${typeof APP_VERSION!=="undefined"?APP_VERSION:"?"}</span><span class="badge">RH Fuel</span></div>
+    <button class="primary" data-act="checkupdate" style="min-height:48px">Vérifier les mises à jour</button>
+    <div class="muted" style="font-size:13px">La vérification se fait aussi automatiquement à chaque ouverture. Si une nouvelle version existe, un bandeau rouge « Mettre à jour » apparaît en haut de l'écran.</div></div></section>
   <section class="card"><h2>Alertes sur le téléphone</h2>
     <div class="row wrap"><button data-act="notif">${st.notif?"Notifications activées ✓ (app ouverte)":"Activer les notifications web"}</button></div>
     <div class="muted" style="font-size:13px">Notifications web : elles fonctionnent quand l'app est ouverte ou en arrière-plan récent, si tu les autorises. Sur iPhone, installe d'abord RH Fuel sur l'écran d'accueil (Partager → Sur l'écran d'accueil), puis active-les ici. Pour des rappels fiables app fermée, les Raccourcis ci-dessous restent la meilleure option.</div>
@@ -632,6 +636,7 @@ document.addEventListener("click",async e=>{
     <div class="muted" style="font-size:13px">Efface aussi les pesées et l'historique. Tes réglages (calories, budget, horaires) sont conservés dans les deux cas.</div>`)}
   else if(a==="restart-keep"||a==="restart-wipe"){S.settings.start=monday(today());S.plans={};S.sessions={};S.shop={};S.log={};
     if(a==="restart-wipe")S.weigh=[];ui.week=0;ui.seanceKey=null;save();closeSheet();ui.tab="today";render();scrollTo(0,0);toast("Programme recommencé : semaine 1/12")}
+  else if(a==="checkupdate"){if(window.rhfCheckUpdates)window.rhfCheckUpdates();else toast("Vérification non disponible : ferme et rouvre l'app")}
   else if(a==="delw"){S.weigh=S.weigh.filter(x=>x.d!==el.dataset.d);save();render()}
   else if(a==="variants")variantsSheet(el.dataset.k,+el.dataset.j);
   else if(a==="pickvariant"){S.variants=S.variants||{};const kk=el.dataset.k+el.dataset.j;

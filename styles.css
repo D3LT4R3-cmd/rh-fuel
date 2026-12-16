@@ -18,8 +18,8 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 var(--body);p
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:10}
 [hidden]{display:none!important}
 button,.chip,.item,.check{touch-action:manipulation}
-.update{position:fixed;left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));top:calc(10px + env(safe-area-inset-top,0px));z-index:40;background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 12px;display:flex;align-items:center;gap:10px;max-width:640px;margin:0 auto}
-.update button{background:var(--accent);color:#fff;border-color:var(--accent);flex:none}
+.update{position:fixed;left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));top:calc(10px + env(safe-area-inset-top,0px));z-index:40;background:var(--ink);color:var(--bg);border:3px solid var(--accent);border-radius:14px;padding:14px;display:flex;align-items:center;gap:12px;max-width:640px;margin:0 auto;font-size:17px;font-weight:700;box-shadow:0 8px 28px rgba(0,0,0,.45)}
+.update button{background:var(--accent);color:#fff;border:2px solid #fff;flex:none;min-height:52px;padding:12px 18px;font-size:17px;font-weight:800;border-radius:12px}
 .sheet ol li b{font-weight:600}
 main{max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
 h1,h2,h3{font-family:var(--display);font-weight:700;margin:0;letter-spacing:.01em;text-wrap:balance}
