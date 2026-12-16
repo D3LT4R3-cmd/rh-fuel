@@ -462,7 +462,11 @@ function vTrack(){
     <div style="grid-column:1/-1" class="f"><span class="eyebrow">Jours d'entraînement</span><div class="grid3" style="grid-template-columns:repeat(7,1fr);gap:4px">${JOURS.map((j,i)=>`<label class="f" style="align-items:center">${j}<select id="st${i}" style="padding:6px 2px;text-align:center">${["","A","B","C"].map(v=>`<option value="${v}" ${(st.training[i]||"")===v?"selected":""}>${v||"–"}</option>`).join("")}</select></label>`).join("")}</div></div>
     <div style="grid-column:1/-1" class="f"><span class="eyebrow">Heures des rappels</span><div class="grid3" style="grid-template-columns:repeat(auto-fit,minmax(90px,1fr))">${SLOTS.map(([s,l])=>`<label class="f">${l}<input id="tm-${s}" type="time" value="${st.times[s]}"></label>`).join("")}<label class="f">Séance<input id="tm-seance" type="time" value="${st.seanceTime}"></label></div></div>
     <button class="primary" type="submit" style="grid-column:1/-1">Enregistrer et recalculer les portions</button></form>
-    <div class="muted" style="font-size:13px">${REF?"Données enregistrées sur ton compte, disponibles sur tous tes appareils.":"Données enregistrées dans ce navigateur."}</div></section>
+    <div class="muted" style="font-size:13px">${REF?"Données enregistrées sur ton compte, disponibles sur tous tes appareils.":"Données enregistrées dans ce navigateur."}</div>
+    <div style="border-top:1px solid var(--line);padding-top:12px;display:flex;flex-direction:column;gap:8px">
+    <div class="eyebrow">Programme semaine ${Math.max(progWeek(today()),0)}/12 · début le ${fmtShort(st.start)}</div>
+    <button data-act="restart">Recommencer le programme (semaine 0)</button>
+    <div class="muted" style="font-size:13px">Repart à la semaine 1 dès ce lundi, avec un nouveau plan de repas et des séances vierges.</div></div></section>
   <section class="card"><h2>Alertes sur le téléphone</h2>
     <div class="muted" style="font-size:15px">Pour recevoir une notification même app fermée, crée une automatisation par repas dans l'app <b>Raccourcis</b> de l'iPhone (gratuit, 1 minute par rappel) :</div>
     <ol style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px;font-size:15px">
@@ -539,6 +543,14 @@ document.addEventListener("click",async e=>{
   else if(a==="clearpantry"){S.pantry={};save();render()}
   else if(a==="fcat"){ui.frigoCat=el.dataset.v;render()}
   else if(a==="adjust"){S.settings.kcal+=+el.dataset.v;refit();save();render();toast(`Objectif : ${nf(S.settings.kcal)} kcal`)}
+  else if(a==="restart"){openSheet(`<div class="row"><div class="grow"><div class="eyebrow">Programme</div><h2>Recommencer à la semaine 0 ?</h2></div><button class="ghost" data-act="close" aria-label="Fermer">✕</button></div>
+    <div class="muted" style="font-size:15px">Le programme repart à la <b>semaine 1</b> à partir de ce lundi (${fmtShort(monday(today()))}) : nouveau plan de repas, séances et coches vierges, surcharge progressive repartie de zéro.</div>
+    <button class="primary" data-act="restart-keep">Recommencer en conservant mes pesées</button>
+    <div class="muted" style="font-size:13px">Recommandé : tes pesées et ton frigo sont conservés, seuls les plans, séances et repas cochés repartent à zéro.</div>
+    <button data-act="restart-wipe">Tout effacer et recommencer</button>
+    <div class="muted" style="font-size:13px">Efface aussi les pesées et l'historique. Tes réglages (calories, budget, horaires) sont conservés dans les deux cas.</div>`)}
+  else if(a==="restart-keep"||a==="restart-wipe"){S.settings.start=monday(today());S.plans={};S.sessions={};S.shop={};S.log={};
+    if(a==="restart-wipe")S.weigh=[];ui.week=0;ui.seanceKey=null;save();closeSheet();ui.tab="today";render();scrollTo(0,0);toast("Programme recommencé : semaine 1/12")}
   else if(a==="delw"){S.weigh=S.weigh.filter(x=>x.d!==el.dataset.d);save();render()}
   else if(a==="pickseance"){ui.seanceKey=el.dataset.v;render()}
   else if(a==="set"){const d=today(),i=(parse(d).getDay()+6)%7,key=ui.seanceKey||(S.sessions[d]&&S.sessions[d].s)||seanceOf(monday(d),i);
