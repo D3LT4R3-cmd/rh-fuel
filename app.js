@@ -102,6 +102,10 @@ const REC={
 const SLOTS=[["matin","Matin"],["midi","Midi"],["collation","Collation"],["soir","Soir"]];
 const SLOTCAT={matin:"M",collation:"C",midi:"R",soir:"R"};
 const SEANCES={A:"Poussée et jambes",B:"Tirage et gainage",C:"Épaules et polyvalent"};
+// Physique visé : athlétique et sec, épaules/bras/dos marqués, taille fine.
+const PRIORITES={A:"Priorité Red Hood : épaules et haut des pectoraux, triceps, jambes athlétiques sans les laisser dominer la silhouette.",
+B:"Priorité Red Hood : dos large en V (tractions, rowing), biceps et gainage pour une taille fine et solide.",
+C:"Priorité Red Hood : deltoïdes latéraux et arrière pour des épaules rondes, haut du dos et bras."};
 // [exercice, séries, répétitions, technique (1), superset]
 const PROG={
   A:[["Pompes en poirier au mur",4,"5-8",1],["Poirier libre",5,"20-30 s",1],["Développé incliné haltères",4,"8-10",0,1],["Tractions larges",4,"6-10",0,1],["Dips lestés",3,"8-10",0,2],["Élévations latérales",3,"12-15",0,2],["Presse à cuisses ou squat goblet",3,"10-12"],["Levées de jambes suspendu",3,"10"]],
@@ -125,7 +129,7 @@ const nf=n=>Math.round(n).toLocaleString("fr-FR");
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
 // ---------- État ----------
-const DEFAULT=()=>({v:1,settings:{kcal:2750,protMin:140,protMax:170,start:monday(today()),weight0:71,goal:75,training:{0:"A",2:"B",4:"C"},times:{matin:"07:30",midi:"12:30",collation:"16:30",soir:"19:30"},seanceTime:"18:00"},plans:{},pantry:{},shop:{},log:{},weigh:[],sessions:{}});
+const DEFAULT=()=>({v:1,settings:{kcal:2750,protMin:140,protMax:170,budgetWeek:65,start:monday(today()),weight0:71,goal:75,training:{0:"A",2:"B",4:"C"},times:{matin:"07:30",midi:"12:30",collation:"16:30",soir:"19:30"},seanceTime:"18:00"},plans:{},pantry:{},shop:{},log:{},weigh:[],sessions:{}});
 let S=DEFAULT();
 let ui={tab:"today",week:0,frigoCat:"all",seanceKey:null};
 const nowHM=()=>{const d=new Date();return pad(d.getHours())+":"+pad(d.getMinutes())};
@@ -172,6 +176,11 @@ function genPlan(ws){
 function planFor(ws){if(!S.plans[ws]){S.plans[ws]=genPlan(ws);prunePlans();save()}return S.plans[ws]}
 function prunePlans(){const keep=Object.keys(S.plans).sort().slice(-4);for(const k in S.plans)if(!keep.includes(k))delete S.plans[k]}
 function dayTotals(day){let k=0,p=0,cost=0;for(const[s]of SLOTS){const m=macros(day[s].r,day[s].f);k+=m.k;p+=m.p;cost+=m.cost}return{k,p,cost}}
+const eur=v=>v.toFixed(2).replace(".",",")+" €";
+const protPerEuro=m=>m.cost>0?m.p/m.cost:0;
+function weekCost(plan){return plan.days.reduce((a,day)=>a+dayTotals(day).cost,0)}
+function budgetNote(cost){const b=S.settings.budgetWeek||65,d=b-cost;
+  return d>=0?`${eur(d)} sous ton budget de ${eur(b)}`:`${eur(-d)} au-dessus de ton budget de ${eur(b)} : choisis des repas « éco » (protéines par euro élevées)`}
 function eatenTotals(d){const L=S.log[d];let k=0,p=0;if(!L)return{k,p};
   for(const v of Object.values(L.eaten||{})){k+=v.k;p+=v.p}for(const x of L.extras||[]){k+=x.k;p+=x.p}return{k,p}}
 function batchSessions(plan){
@@ -258,14 +267,15 @@ function vToday(){
       <div class="muted num" style="font-size:15px">${nf(mm.k)} kcal · ${nf(mm.p)} g prot.${m.f!==1?" · quantités ajustées":""}</div></div>
       <button class="check" data-act="eat" data-s="${s}" aria-label="Marquer ${l} comme mangé">${CHECK}</button></div>`}).join("");
   const extras=(L.extras||[]).map((x,j)=>`<div class="row" style="font-size:15px"><span class="grow">${esc(x.n)}</span><span class="num muted">${nf(x.k)} kcal · ${nf(x.p)} g</span><button class="ghost" data-act="delx" data-j="${j}" aria-label="Supprimer" style="padding:4px 8px">✕</button></div>`).join("");
-  return`<header class="row"><div class="grow"><div class="eyebrow">Semaine ${Math.max(w,0)}/12 · ${phase(w)}</div><h1 style="text-transform:capitalize">${fmtDay(d)}</h1></div>
+  return`<header class="row"><img src="icons/logo.svg" alt="Logo Red Hood Fuel" width="48" height="48" style="border-radius:12px;flex:none"><div class="grow"><div class="eyebrow">Semaine ${Math.max(w,0)}/12 · ${phase(w)}</div><h1 style="text-transform:capitalize">${fmtDay(d)}</h1></div>
     ${se?`<span class="badge">Séance ${se}</span>`:`<span class="badge rest">Repos</span>`}</header>
   ${alert}
   ${se?`<div class="note row"><span class="grow">Séance ${se} à ${st.seanceTime} : ${SEANCES[se]}.${sessPct?` Faite à ${Math.round(sessPct*100)} %.`:""} Collation 30 à 60 min avant ou juste après.</span><button data-act="tab" data-v="seance">Ouvrir</button></div>`:""}
   <section class="card"><div class="row"><div class="grow"><div class="eyebrow">Calories</div><div class="num big">${nf(et.k)}<span class="muted" style="font-size:20px"> / ${nf(st.kcal)}</span></div></div>
     <div style="text-align:right"><div class="eyebrow">Protéines</div><div class="num big" style="color:var(--prot)">${nf(et.p)}<span class="muted" style="font-size:20px"> / ${st.protMin}–${st.protMax} g</span></div></div></div>
     ${bar(et.k,st.kcal)}${bar(et.p,st.protMin,"p")}
-    <div class="muted" style="font-size:14px">Reste ${nf(Math.max(0,st.kcal-et.k))} kcal et ${nf(Math.max(0,st.protMin-et.p))} g de protéines. Eau : 2,5 à 3 L.</div></section>
+    <div class="muted" style="font-size:14px">Reste ${nf(Math.max(0,st.kcal-et.k))} kcal et ${nf(Math.max(0,st.protMin-et.p))} g de protéines. Eau : 2,5 à 3 L.</div>
+    <div class="note" style="font-size:14px"><b>Budget :</b> repas du jour ≈ ${eur(dayTotals(day).cost)} · semaine ≈ ${eur(weekCost(plan))}, ${budgetNote(weekCost(plan))}.</div></section>
   <section class="card"><div class="row"><div class="grow"><div class="eyebrow">Eau</div><div class="num big">${((L.water||0)/1000).toLocaleString("fr-FR",{maximumFractionDigits:2})}<span class="muted" style="font-size:20px"> / 2,5 L</span></div></div>
     <div class="row"><button data-act="water" data-v="-250" aria-label="Retirer 250 ml">−250</button><button class="primary" data-act="water" data-v="250">+250 ml</button></div></div>
     ${bar(L.water||0,2500,"p")}<div class="muted" style="font-size:14px">Objectif 2,5 à 3 L dans la journée.</div></section>
@@ -345,7 +355,7 @@ function vSeance(){
     body=`<section class="card"><div class="row"><div class="grow"><div class="eyebrow">${planned&&planned===key?"Prévue aujourd'hui":"Séance choisie"}</div><h2>Séance ${key} · ${SEANCES[key]}</h2></div><div class="num big" style="font-size:30px">${p.done}/${p.tot}</div></div>
       ${bar(p.done,p.tot)}${pick}
       ${restCard()}
-      <div class="note">${progressTip(w)} Arrête chaque série à 1-2 répétitions de l'échec. Superset : enchaîne les deux exercices sans repos, puis 90 s de pause.</div>
+      <div class="note"><b>${PRIORITES[key]}</b><br>${progressTip(w)} Arrête chaque série à 1-2 répétitions de l'échec. Superset : enchaîne les deux exercices sans repos, puis 90 s de pause.</div>
       <div>${list}</div>
       <button class="primary" data-act="seancedone">${r.done?"Séance terminée ✓":"Marquer la séance terminée"}</button></section>`}
   return`<header><div class="eyebrow">Semaine ${Math.max(w,0)}/12 · ${phase(w)}</div><h1>Séance du jour</h1></header>
@@ -362,7 +372,11 @@ function vWeek(){
     return`<section class="card day"><div class="row"><h3 class="grow">${JOURS[i]} ${fmtShort(d)}</h3>${se?`<span class="badge">Séance ${se}</span>`:`<span class="badge rest">Repos</span>`}</div>
       <div>${SLOTS.map(([s,l])=>{const m=day[s];return`<div role="button" tabindex="0" class="item" data-act="swap" data-i="${i}" data-s="${s}"><span class="slot" style="width:78px;flex:none">${l}</span><span class="grow">${REC[m.r].n}</span><span class="muted" aria-hidden="true">›</span></div>`}).join("")}</div>
       <div class="muted num" style="font-size:14px">${nf(t.k)} kcal · ${nf(t.p)} g protéines · ≈ ${t.cost.toFixed(2).replace(".",",")} €</div></section>`}).join("");
+  const wc=weekCost(plan),bud=S.settings.budgetWeek||65;
   return`<header><div class="eyebrow">Semaine du ${fmtShort(ws)}</div><h1>Plan des repas</h1></header>${weekSeg()}
+  <section class="card"><div class="row"><div class="grow"><div class="eyebrow">Coût estimé de la semaine</div><div class="num big">${eur(wc)}</div></div>
+    <div style="text-align:right"><div class="eyebrow">Par jour</div><div class="num big">${eur(wc/7)}</div></div></div>
+    ${bar(wc,bud,wc<=bud?"p":"")}<div class="muted" style="font-size:14px">${budgetNote(wc)}. Objectif : protéines au plus bas prix, surplus contrôlé pour rester sec. Budget modifiable dans Suivi → Réglages.</div></section>
   <section class="card"><h2>Batch cooking</h2>${bs.map(b=>`<div><div class="eyebrow">${b.label}</div>${b.items.map(([r,a])=>`<div role="button" tabindex="0" class="item" data-act="recipe" data-r="${r}" data-f="${fenc({p:a.p,c:a.c})}" data-total="${a.n}"><span class="grow">${REC[r].n}</span><span class="num">${a.n} portions</span></div>`).join("")}</div>`).join("")}
   <div class="muted" style="font-size:14px">Le matin et la collation se font en 2 à 10 minutes. Touche un repas pour le changer.</div>
   <div class="row"><button data-act="regen">Régénérer la semaine</button><button data-act="tab" data-v="shop" class="primary">Liste de courses</button></div></section>${days}`;}
@@ -375,18 +389,22 @@ function vShop(){
   const n=Object.keys(list).length,g=Object.keys(got).filter(k=>list[k]).length;
   return`<header><div class="eyebrow">Semaine du ${fmtShort(ws)}</div><h1>Liste de courses</h1></header>${weekSeg()}
   <section class="card"><div class="row"><div class="grow"><div class="eyebrow">Estimation</div><div class="num big">${total.toFixed(0)} €</div></div><div style="text-align:right"><div class="eyebrow">Dans le panier</div><div class="num big">${g}/${n}</div></div></div>
+  <div class="note" style="font-size:14px"><b>Budget semaine ${eur(S.settings.budgetWeek||65)} :</b> ${budgetNote(total)}.</div>
+  <div class="muted" style="font-size:14px"><b>Substitutions moins chères, mêmes protéines :</b> lentilles et œufs plutôt que viande tous les jours ; poulet plutôt que bœuf, thon en boîte ou colin ; fromage blanc plutôt que skyr ; riz, pâtes et avoine comme calories pas chères. Au marché forain : bananes, papaye, chouchou, patates douces, oignons.</div>
   <div class="muted" style="font-size:14px">Prix moyens à La Réunion, à titre indicatif. Bananes, papaye, chouchou, patates douces et oignons coûtent moins cher au marché forain. Thon frais : demande une longe chez le poissonnier. Ce que tu coches passe dans ton frigo. Huile, miel, beurre de cacahuète et whey durent plusieurs semaines : vérifie avant d'en racheter.</div>
   <div class="row"><button data-act="copy">Copier la liste</button></div></section>${groups}`;}
 
 function vFrigo(){
-  const cats=[["all","Tout"],["M","Matin"],["R","Repas"],["street","Street"],["fast","Rapide"],["C","Snack"]];
-  const recs=Object.keys(REC).filter(r=>ui.frigoCat==="all"||REC[r].cat===ui.frigoCat||(ui.frigoCat==="street"&&REC[r].tag==="street")||(ui.frigoCat==="fast"&&REC[r].t<=15)).map(r=>({r,...coverage(r)})).sort((a,b)=>b.pct-a.pct);
+  const cats=[["all","Tout"],["eco","Éco €"],["M","Matin"],["R","Repas"],["street","Street"],["fast","Rapide"],["C","Snack"]];
+  const recs=Object.keys(REC).filter(r=>ui.frigoCat==="all"||ui.frigoCat==="eco"||REC[r].cat===ui.frigoCat||(ui.frigoCat==="street"&&REC[r].tag==="street")||(ui.frigoCat==="fast"&&REC[r].t<=15)).map(r=>({r,...coverage(r),m:macros(r)}))
+    .sort((a,b)=>ui.frigoCat==="eco"?protPerEuro(b.m)-protPerEuro(a.m):b.pct-a.pct||protPerEuro(b.m)-protPerEuro(a.m));
   const have=Object.keys(S.pantry).filter(k=>S.pantry[k]&&ING[k]).length;
   return`<header><div class="eyebrow">${have} ingrédient${have>1?"s":""} en stock</div><h1>Qu'est-ce que je mange ?</h1></header>
   <section class="card"><h2>Dans mon frigo</h2>${RAYONS.map(r=>`<div><div class="eyebrow" style="margin-bottom:6px">${r}</div><div class="chips">${Object.entries(ING).filter(([,g])=>g.r===r).map(([id,g])=>`<button class="chip ${S.pantry[id]?"on":""}" data-act="pantry" data-id="${id}" aria-pressed="${!!S.pantry[id]}">${g.n}</button>`).join("")}</div></div>`).join("")}
   <div class="row"><button class="ghost" data-act="clearpantry">Tout décocher</button></div></section>
   <section class="card"><h2>Tu peux cuisiner</h2><div class="seg">${cats.map(([c,l])=>`<button data-act="fcat" data-v="${c}" class="${ui.frigoCat===c?"on":""}">${l}</button>`).join("")}</div>
-  <div>${recs.map(x=>{const m=macros(x.r);return`<div role="button" tabindex="0" class="item" data-act="recipe" data-r="${x.r}" data-f="1"><span class="grow"><span style="font-weight:600">${REC[x.r].n}</span><br><span class="muted" style="font-size:14px">${x.missing.length?"Manque : "+x.missing.map(i=>ING[i].n.toLowerCase()).join(", "):"Tout est là"} · ${nf(m.k)} kcal · ${nf(m.p)} g</span></span><span class="cov" style="color:${x.pct===1?"var(--ok)":"var(--muted)"}">${Math.round(x.pct*100)} %</span></div>`}).join("")}</div></section>`;}
+  <div class="muted" style="font-size:13px">« Éco € » classe les recettes par grammes de protéines par euro : le meilleur rapport pour construire du muscle au moindre coût.</div>
+  <div>${recs.map(x=>{const m=x.m;return`<div role="button" tabindex="0" class="item" data-act="recipe" data-r="${x.r}" data-f="1"><span class="grow"><span style="font-weight:600">${REC[x.r].n}</span><br><span class="muted" style="font-size:14px">${x.missing.length?"Manque : "+x.missing.map(i=>ING[i].n.toLowerCase()).join(", "):"Tout est là"} · ${nf(m.k)} kcal · ${nf(m.p)} g · ≈ ${eur(m.cost)} · ${protPerEuro(m).toFixed(0)} g prot./€</span></span><span class="cov" style="color:${x.pct===1?"var(--ok)":"var(--muted)"}">${Math.round(x.pct*100)} %</span></div>`}).join("")}</div></section>`;}
 
 function advice(){
   const w=S.weigh.slice().sort((a,b)=>a.d<b.d?-1:1);
@@ -439,6 +457,8 @@ function vTrack(){
     <label class="f">Calories / jour<input id="sk" type="number" step="50" value="${st.kcal}"></label><label class="f">Début du programme<input id="sd" type="date" value="${st.start}"></label>
     <label class="f">Protéines min (g)<input id="spm" type="number" value="${st.protMin}"></label><label class="f">Protéines max (g)<input id="spx" type="number" value="${st.protMax}"></label>
     <label class="f">Poids de départ<input id="sw0" type="number" step="0.1" value="${st.weight0}"></label><label class="f">Objectif (kg)<input id="sg" type="number" step="0.1" value="${st.goal}"></label>
+    <label class="f">Budget nourriture / semaine (€)<input id="sbud" type="number" step="5" min="20" value="${st.budgetWeek||65}"></label>
+    <div class="muted" style="font-size:13px;align-self:end">Objectif physique : athlétique et sec, épaules/bras/dos marqués. Surplus contrôlé, tour de taille surveillé dans les pesées.</div>
     <div style="grid-column:1/-1" class="f"><span class="eyebrow">Jours d'entraînement</span><div class="grid3" style="grid-template-columns:repeat(7,1fr);gap:4px">${JOURS.map((j,i)=>`<label class="f" style="align-items:center">${j}<select id="st${i}" style="padding:6px 2px;text-align:center">${["","A","B","C"].map(v=>`<option value="${v}" ${(st.training[i]||"")===v?"selected":""}>${v||"–"}</option>`).join("")}</select></label>`).join("")}</div></div>
     <div style="grid-column:1/-1" class="f"><span class="eyebrow">Heures des rappels</span><div class="grid3" style="grid-template-columns:repeat(auto-fit,minmax(90px,1fr))">${SLOTS.map(([s,l])=>`<label class="f">${l}<input id="tm-${s}" type="time" value="${st.times[s]}"></label>`).join("")}<label class="f">Séance<input id="tm-seance" type="time" value="${st.seanceTime}"></label></div></div>
     <button class="primary" type="submit" style="grid-column:1/-1">Enregistrer et recalculer les portions</button></form>
@@ -476,7 +496,7 @@ function recipeSheet(r,f,ctx){const R=REC[r];
     :ctx?`<div class="note"><b>Ta portion :</b> tout ce qui est listé est pour ce repas, à manger en entier.</div>`:"";
   const rows=Object.entries(R.i).map(([id,q])=>`<div class="ing"><span class="grow">${ING[id].n}${S.pantry[id]?' <span class="muted">· au frigo</span>':""}</span><span class="num" style="min-width:76px;text-align:right">${fmtQty(id,q*qf(id,f))}</span>${batch?`<span class="num muted" style="min-width:76px;text-align:right">${fmtQty(id,sum(id,q))}</span>`:""}</div>`).join("");
   openSheet(`<div class="row"><div class="grow"><div class="eyebrow">${R.tag?"Street food · ":""}${R.batch?"Batch cooking · ":""}${R.t} min</div><h2 style="text-transform:none;font-size:26px;letter-spacing:0">${R.n}</h2></div><button class="ghost" data-act="close" aria-label="Fermer">✕</button></div>
-  <div class="row num" style="gap:18px"><div><div class="eyebrow">kcal${total?" / boîte":""}</div><div style="font-size:24px">${nf(m.k)}</div></div><div><div class="eyebrow">Prot.</div><div style="font-size:24px;color:var(--prot)">${nf(m.p)} g</div></div><div><div class="eyebrow">Glucides</div><div style="font-size:24px">${nf(m.c)} g</div></div><div><div class="eyebrow">Lipides</div><div style="font-size:24px">${nf(m.f)} g</div></div></div>
+  <div class="row num" style="gap:18px"><div><div class="eyebrow">kcal${total?" / boîte":""}</div><div style="font-size:24px">${nf(m.k)}</div></div><div><div class="eyebrow">Prot.</div><div style="font-size:24px;color:var(--prot)">${nf(m.p)} g</div></div><div><div class="eyebrow">Glucides</div><div style="font-size:24px">${nf(m.c)} g</div></div><div><div class="eyebrow">Lipides</div><div style="font-size:24px">${nf(m.f)} g</div></div><div><div class="eyebrow">Coût estimé</div><div style="font-size:24px">≈ ${eur(m.cost)}</div><div class="muted" style="font-size:13px">${protPerEuro(m).toFixed(0)} g de protéines par euro</div></div></div>
   ${head}
   <div>${batch?`<div class="ing eyebrow" style="border-top:0"><span class="grow">Ingrédient (cru)</span><span style="min-width:76px;text-align:right">Ta portion</span><span style="min-width:76px;text-align:right">À cuisiner</span></div>`:""}${rows}</div>
   <div class="muted" style="font-size:13px">Poids crus, à peser avant cuisson. Les épices des étapes sont pour 1 portion${batch||total?" : multiplie-les par le nombre de portions":""}.</div>
@@ -484,10 +504,11 @@ function recipeSheet(r,f,ctx){const R=REC[r];
   <ol>${R.s.map(x=>`<li>${x}</li>`).join("")}</ol>
   ${R.tip?`<div class="muted" style="font-size:14px"><b>Astuce :</b> ${R.tip}</div>`:""}`)}
 function swapSheet(i,s){const ws=weekStart(),plan=planFor(ws),cur=plan.days[i][s].r,cat=SLOTCAT[s];
-  const opts=Object.keys(REC).filter(r=>REC[r].cat===cat);
+  const opts=Object.keys(REC).filter(r=>REC[r].cat===cat).sort((a,b)=>protPerEuro(macros(b))-protPerEuro(macros(a)));
   openSheet(`<div class="row"><div class="grow"><div class="eyebrow">${JOURS[i]} · ${SLOTS.find(x=>x[0]===s)[1]}</div><h2>Changer le repas</h2></div><button class="ghost" data-act="close" aria-label="Fermer">✕</button></div>
   <label class="row" style="font-size:15px"><input type="checkbox" id="swall" checked style="width:auto"> Remplacer aussi les autres jours où « ${REC[cur].n} » est prévu à ce repas</label>
-  <div>${opts.map(r=>{const m=macros(r),c=coverage(r);return`<div role="button" tabindex="0" class="item" data-act="pick" data-i="${i}" data-s="${s}" data-r="${r}"><span class="box" style="border-radius:50%;${r===cur?"background:var(--accent);border-color:var(--accent)":""}">${r===cur?CHECK.replace('<svg','<svg style="opacity:1"'):""}</span><span class="grow"><span style="font-weight:600">${REC[r].n}</span><br><span class="muted" style="font-size:14px">${nf(m.k)} kcal · ${nf(m.p)} g · ${REC[r].t} min${REC[r].tag?" · street food":""}${c.pct===1?" · tout au frigo":""}</span></span></div>`}).join("")}</div>
+  <div class="muted" style="font-size:13px">Classés du meilleur rapport protéines par euro au plus cher.</div>
+  <div>${opts.map((r,oi)=>{const m=macros(r),c=coverage(r);return`<div role="button" tabindex="0" class="item" data-act="pick" data-i="${i}" data-s="${s}" data-r="${r}"><span class="box" style="border-radius:50%;${r===cur?"background:var(--accent);border-color:var(--accent)":""}">${r===cur?CHECK.replace('<svg','<svg style="opacity:1"'):""}</span><span class="grow"><span style="font-weight:600">${REC[r].n}</span><br><span class="muted" style="font-size:14px">${nf(m.k)} kcal · ${nf(m.p)} g · ≈ ${eur(m.cost)} · ${protPerEuro(m).toFixed(0)} g prot./€${oi<3?' · <b>éco</b>':""} · ${REC[r].t} min${REC[r].tag?" · street food":""}${c.pct===1?" · tout au frigo":""}</span></span></div>`}).join("")}</div>
   <button data-act="recipe" data-r="${cur}" data-f="${fenc(plan.days[i][s].f)}" data-ws="${ws}" data-i="${i}">Voir la recette actuelle</button>`)}
 
 // ---------- Événements ----------
@@ -540,7 +561,7 @@ document.addEventListener("submit",e=>{e.preventDefault();const f=e.target,v=id=
   else if(f.id==="fw"){const kg=parseFloat(v("wk").replace(",","."));if(!kg)return;const d=v("wd")||today();
     S.weigh=S.weigh.filter(x=>x.d!==d);S.weigh.push({d,kg,waist:parseFloat(v("ww").replace(",","."))||null});save();render();toast("Pesée enregistrée")}
   else if(f.id==="fs"){const st=S.settings;st.kcal=+v("sk")||st.kcal;st.start=v("sd")||st.start;st.protMin=+v("spm")||st.protMin;st.protMax=+v("spx")||st.protMax;
-    st.weight0=+v("sw0")||st.weight0;st.goal=+v("sg")||st.goal;SLOTS.forEach(([s])=>{if(v("tm-"+s))st.times[s]=v("tm-"+s)});st.seanceTime=v("tm-seance")||st.seanceTime;st.training={};JOURS.forEach((_,i)=>{const x=v("st"+i);if(x)st.training[i]=x});
+    st.weight0=+v("sw0")||st.weight0;st.goal=+v("sg")||st.goal;st.budgetWeek=Math.max(20,+v("sbud")||st.budgetWeek||65);SLOTS.forEach(([s])=>{if(v("tm-"+s))st.times[s]=v("tm-"+s)});st.seanceTime=v("tm-seance")||st.seanceTime;st.training={};JOURS.forEach((_,i)=>{const x=v("st"+i);if(x)st.training[i]=x});
     refit();save();render();toast("Réglages enregistrés")}
 });
 function refit(){for(const p of Object.values(S.plans))p.days.forEach(fitDay)}
